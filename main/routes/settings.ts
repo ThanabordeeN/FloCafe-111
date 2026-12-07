@@ -168,6 +168,7 @@ function validBusinessLocation(timezone: unknown, currency: unknown, country: un
 }
 
 const SENSITIVE_SETTING_KEYS = new Set([
+  'counter_promptpay_config',
   'mobile_pairing_code',
   'jwt_secret',
   'auth_clock_high_water_ms',
