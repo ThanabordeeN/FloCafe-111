@@ -1,3 +1,4 @@
+import { calculateCashback, LOYALTY_REDEMPTION_RATE } from '../services/loyalty-cashback';
 import { createHash, randomUUID } from 'crypto';
 import { Router, Request, Response } from 'express';
 import {
@@ -539,10 +540,6 @@ export function getOrderWithItems(
     ...(table ? { table: { name: table.number } } : {}),
   };
 }
-
-// Loyalty points are 1:1 with currency units — earning and redemption both
-// use this rate so a customer's point balance always equals its currency value.
-const LOYALTY_REDEMPTION_RATE = 1;
 
 function parsePaginationInteger(value: unknown, defaultValue: number): number | null {
   if (value === undefined || value === null || value === '') return defaultValue;
@@ -2968,49 +2965,6 @@ function preparePaymentBatch(
       );
   }
   return { bill, prepared, existingPayments, effectiveCustomerId };
-}
-
-function calculateCashback(
-  db: ReturnType<typeof getDatabase>,
-  bill: any,
-  customerId: string | null,
-): number {
-  if (!customerId) return 0;
-  const enabled = (
-    db.prepare(`SELECT value FROM settings WHERE key = 'loyalty_enabled'`).get() as any
-  )?.value;
-  if (enabled !== 'true' && enabled !== '1') return 0;
-  const globalRate = parseFloat(
-    (db.prepare(`SELECT value FROM settings WHERE key = 'global_cashback_percent'`).get() as any)
-      ?.value || '0',
-  );
-  const order = db
-    .prepare('SELECT subtotal, discount_amount FROM orders WHERE id = ?')
-    .get(bill.order_id) as any;
-  const items = db
-    .prepare(
-      `SELECT oi.subtotal, p.cb_percent FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ? AND oi.status NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')`,
-    )
-    .all(bill.order_id) as { subtotal: number; cb_percent: number | null }[];
-  const fullOrderCashback = items.reduce((sum, item) => {
-    const discountShare =
-      order?.discount_amount > 0 && order?.subtotal > 0
-        ? (order.discount_amount * item.subtotal) / order.subtotal
-        : 0;
-    const rate = item.cb_percent !== null ? item.cb_percent : globalRate;
-    return (
-      sum +
-      (rate > 0
-        ? Math.floor((Math.max(0, item.subtotal - discountShare) * rate) / 100) *
-          LOYALTY_REDEMPTION_RATE
-        : 0)
-    );
-  }, 0);
-  const splitRatio =
-    Number(order?.subtotal || 0) > 0 && bill.split_group_id
-      ? Math.min(1, Number(bill.subtotal || 0) / Number(order.subtotal))
-      : 1;
-  return Math.floor(fullOrderCashback * splitRatio);
 }
 
 const pendingExactBalanceAutomations = new Map<

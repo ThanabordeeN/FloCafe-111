@@ -44,7 +44,12 @@ import {
   GENERIC_THERMAL_CAPABILITIES,
   type ThermalPrinterCapabilities,
 } from '@print/thermal-capabilities';
-import { DEFAULT_RASTER_MAX_BAND_HEIGHT, rasterWebUsbPathEnabled } from '@print/raster';
+import {
+  DEFAULT_RASTER_MAX_BAND_HEIGHT,
+  rasterCapabilityEnabled,
+  rasterWebUsbPathEnabled,
+} from '@print/raster';
+import { insertReceiptClaimBeforeCut } from '@print/receipt-claim';
 import {
   layoutColumnsForTextSize,
   normalizePrinterTextSize,
@@ -60,6 +65,42 @@ import {
 } from '@/hooks/useReceiptSettingsSync';
 import { getCountryByCode, getCurrencySymbol, resolveTenantCurrency } from '@/lib/countries';
 import { PrinterOperationError, toPrinterOperationError } from '@/lib/operation-failure';
+
+async function withReceiptClaimRaster(
+  bill: Bill,
+  bytes: Uint8Array,
+  capabilities: ThermalPrinterCapabilities,
+): Promise<Uint8Array> {
+  const dots = capabilities.raster.widthDots;
+  if (
+    bill.payment_status !== 'paid' ||
+    !Number.isSafeInteger(bill.id) ||
+    bill.id < 1 ||
+    !rasterCapabilityEnabled(capabilities) ||
+    ![384, 432, 480, 576].includes(dots)
+  )
+    return bytes;
+  try {
+    const { data } = await api.get<{ raster: unknown }>(`/printers/receipt-claim-qr/${bill.id}`, {
+      params: { dots, format: 'raster' },
+      timeout: 900,
+      skipAuthRedirect: true,
+    });
+    const raster = data.raster;
+    if (
+      typeof raster !== 'string' ||
+      raster.length > 50000 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(raster)
+    )
+      return bytes;
+    return insertReceiptClaimBeforeCut(
+      bytes,
+      Uint8Array.from(atob(raster), (character) => character.charCodeAt(0)),
+    );
+  } catch {
+    return bytes;
+  }
+}
 
 export {
   PrintCancelledOnTenantChangeError,
@@ -458,6 +499,7 @@ export const usePrinterStore = create<PrinterState>()(
                 useUnicode: printerUseUnicode,
                 isReprint,
                 trimDecimals: printerTrimDecimals,
+                receiptClaimAllowed: isSameTenant,
               },
               reservedWindow,
             );
@@ -677,6 +719,8 @@ export const usePrinterStore = create<PrinterState>()(
               detail: refusal,
             });
           }
+          throwIfTenantChanged();
+          bytes = await withReceiptClaimRaster(bill, bytes, webusbCapabilities);
           throwIfTenantChanged();
 
           set({ lastPrintedBytes: bytes });

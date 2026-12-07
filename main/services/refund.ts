@@ -1,3 +1,4 @@
+import { reverseReceiptClaimOnRefund } from './membership';
 /** Bill-level cash-back and item-level refund processing for paid bills. */
 import {
   getDatabase,
@@ -762,6 +763,7 @@ export function createRefund(db: Database, req: RefundRequest): RefundResult {
     );
 
   const newRefundedCents = refundedCents + amountCents;
+  reverseReceiptClaimOnRefund(db, req.billId, newRefundedCents, paidCents, timestamp);
   const paymentStatus = newRefundedCents >= paidCents ? 'refunded' : 'partially_refunded';
   db.prepare('UPDATE bills SET payment_status = ?, updated_at = ? WHERE id = ?').run(
     paymentStatus,

@@ -2,6 +2,7 @@
 
 import PrinterStatus from './PrinterStatus';
 import CustomerSearch from './CustomerSearch';
+import { MembershipStaffAction } from './MembershipStaffAction';
 import CustomerTopItems from './CustomerTopItems';
 import {
   Banknote,
@@ -103,6 +104,7 @@ export default function PosTopbar({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <MembershipStaffAction onOpenChange={onCustomerModalOpenChange} />
           {showTableButton && (
             <button
               type="button"

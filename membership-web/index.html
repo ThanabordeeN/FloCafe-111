@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#272c23">
+  <title>สมาชิก 111 · แต้มของคุณ</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./config.js"></script>
+  <script defer src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main class="page" aria-busy="true">
+    <header class="header">
+      <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div><p class="eyebrow">111 MEMBERS</p><h1>แต้มของคุณ</h1></div>
+    </header>
+    <noscript><p class="notice">กรุณาเปิด JavaScript เพื่อใช้บริการสมาชิก</p></noscript>
+    <p id="status" class="notice" role="status" aria-live="polite">กำลังเปิดหน้าสมาชิก…</p>
+
+    <section id="auth" class="card" hidden aria-labelledby="auth-title">
+      <h2 id="auth-title">ยินดีต้อนรับ</h2>
+      <p>เข้าสู่ระบบด้วย LINE เพื่อดูแต้มและใช้สิทธิ์ของคุณ</p>
+      <button id="login" class="primary" type="button">เข้าสู่ระบบด้วย LINE</button>
+    </section>
+
+    <section id="enrollment" class="card" hidden aria-labelledby="enroll-title">
+      <h2 id="enroll-title">เริ่มเป็นสมาชิก</h2>
+      <p>สมัครใหม่ หรือใช้รหัสจากร้านเพื่อเชื่อมบัญชีเดิมและเก็บแต้มเดิมไว้</p>
+      <form id="register">
+        <label for="name">ชื่อที่ใช้ในร้าน</label>
+        <input id="name" name="name" autocomplete="nickname" maxlength="80" required>
+        <button class="primary" type="submit">สมัครสมาชิกใหม่</button>
+      </form>
+      <details>
+        <summary>มีบัญชีสมาชิกของร้านอยู่แล้ว</summary>
+        <form id="link-account">
+          <label for="link-code">รหัสเชื่อมบัญชีจากร้าน</label>
+          <input id="link-code" name="linkCode" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128" required>
+          <button class="secondary" type="submit">เชื่อมบัญชีเดิม</button>
+        </form>
+      </details>
+    </section>
+
+    <section id="member" class="balance" hidden aria-labelledby="balance-title">
+      <p id="member-name"></p>
+      <h2 id="balance-title">แต้มสะสม</h2>
+      <p class="points"><output id="points"></output> <span>แต้ม</span></p>
+    </section>
+
+    <section id="claim" class="card claim" hidden aria-labelledby="claim-title">
+      <span class="tag">ใบเสร็จ</span>
+      <h2 id="claim-title">รับแต้มจากใบเสร็จ</h2>
+      <p>รับแต้มเข้าบัญชี LINE นี้ได้ครั้งเดียวต่อใบเสร็จ</p>
+      <button id="claim-button" class="primary" type="button">รับแต้มจากใบเสร็จนี้</button>
+    </section>
+
+    <section id="redeem" class="card" hidden aria-labelledby="redeem-title">
+      <h2 id="redeem-title">แลกแต้มที่ร้าน</h2>
+      <p>สร้างรหัสให้พนักงานยืนยันที่เคาน์เตอร์ ระบบยังไม่ตัดแต้มในขั้นตอนนี้</p>
+      <form id="redeem-form">
+        <label for="redeem-points">จำนวนแต้มที่จะใช้</label>
+        <input id="redeem-points" name="points" type="number" inputmode="numeric" min="1" step="1" required>
+        <button class="secondary" type="submit">สร้างรหัสแลกแต้ม</button>
+      </form>
+      <div id="redeem-success" class="code-card" hidden aria-live="polite">
+        <p>แสดงรหัสนี้ให้พนักงาน</p>
+        <output id="redeem-code"></output>
+        <p id="redeem-expiry"></p>
+      </div>
+    </section>
+
+    <button id="retry" class="secondary retry" type="button" hidden>ลองอีกครั้ง</button>
+    <footer>สมาชิก 111 · กรุณาอย่าส่งต่อรหัสจากใบเสร็จหรือรหัสแลกแต้ม</footer>
+  </main>
+</body>
+</html>
