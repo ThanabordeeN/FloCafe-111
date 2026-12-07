@@ -1,3 +1,5 @@
+import { receiptClaimRasterBlock } from './receipt-claim';
+import { insertReceiptClaimBeforeCut } from '../../shared/print/receipt-claim';
 import * as net from 'net';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -2276,6 +2278,7 @@ export function prepareReceipt(
   data: Buffer;
   warnings: PrintWarning[];
   columns: number;
+  claimRaster: Buffer | null;
 } {
   let printer = getPrinterConfig();
   if (!printer) {
@@ -2303,7 +2306,19 @@ export function prepareReceipt(
     additionalLanguage,
     capabilities,
   );
-  return { printer, data, warnings, columns };
+  const claimRaster = rasterCapabilityEnabled(capabilities)
+    ? receiptClaimRasterBlock(
+        bill?.receiptClaimUrl,
+        capabilities.raster.widthDots ?? dotsForPaperWidth(String(printer.paper_width)) ?? 384,
+      )
+    : null;
+  return {
+    printer,
+    data: claimRaster ? Buffer.from(insertReceiptClaimBeforeCut(data, claimRaster)) : data,
+    warnings,
+    columns,
+    claimRaster,
+  };
 }
 
 type RasterDocumentLines = {
@@ -2742,7 +2757,13 @@ async function rasterizeReceiptIfEnabled(
     return { ...prepared, warnings: [...prepared.warnings, ...result.warnings] };
   }
   return result.rasterSelected || document.lines.some((line) => line.startsWith('{RAW_BYTES:'))
-    ? { ...prepared, data: result.data, warnings: result.warnings }
+    ? {
+        ...prepared,
+        data: prepared.claimRaster
+          ? Buffer.from(insertReceiptClaimBeforeCut(result.data, prepared.claimRaster))
+          : result.data,
+        warnings: result.warnings,
+      }
     : prepared;
 }
 

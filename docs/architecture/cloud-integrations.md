@@ -44,6 +44,49 @@ working.
 
 **Demo mode.** Always on, and it cannot be turned off.
 
+## LINE membership
+
+The optional storefront member page uses LIFF and a separate Express listener bound only to
+loopback. The listener serves the packaged member page and the four member routes under
+`/v1/membership/`: profile, enrollment, receipt claims, and cashier redemption codes. It does not
+share the POS router or expose any staff endpoint. SQLite on the POS remains the sole authority
+for customers and loyalty; no public copy of customer data or points is maintained.
+
+1. Create a LINE Login channel and a LIFF app with `openid` and `profile` scopes. Set the LIFF
+   endpoint to the store's public HTTPS member origin and put the LIFF ID in the local
+   `membership-web/config.js`. Only put the public LIFF ID in that script.
+2. Enable loyalty in the POS. Set `FLO_MEMBERSHIP_ENABLED=1`, `FLO_MEMBERSHIP_LINE_CHANNEL_ID`
+   to the LINE Login channel ID, and `FLO_MEMBERSHIP_PUBLIC_ORIGIN` to the exact HTTPS origin.
+   Generate `FLO_MEMBERSHIP_CLAIM_SECRET` with `openssl rand -hex 32` and keep it out of the
+   repository. Changing it invalidates reprints of previously issued QR codes.
+3. Route the HTTPS origin through a private tunnel or reverse proxy to **only**
+   `http://127.0.0.1:3021`. Never publish the POS API, KDS, or Server App. The local port may be
+   changed with `FLO_MEMBERSHIP_LOCAL_PORT`. Set `FLO_MEMBERSHIP_WEB_DIR` if the configured
+   member page is outside the packaged resources or project root. Configure edge rate limiting
+   and do not log headers or request bodies.
+4. Test LINE login, a new member, a linked existing customer, and a single receipt claim with
+   test accounts before enabling access for customers.
+
+Every public endpoint verifies the LINE ID token directly with LINE and checks its issuer,
+audience, and expiry. The POS stores only a hashed channel/user identifier. Staff with
+`customers.edit` can generate a ten-minute existing-account linking code. No match is made
+automatically by display name, email address, or phone number. A cashier with `payments.take`
+can verify a five-minute redemption code; the code does not reserve or debit points. Final
+redemption uses the existing checkout wallet and its balance check.
+
+A paid eligible receipt can be claimed once, within seven days of payment. The QR contains an
+opaque value in the URL fragment, not the customer or bill ID. The original loyalty ledger is
+credited in the transaction that consumes the claim. Wallet-funded portions do not earn points.
+Cancelled, refunded, or previously credited receipts are ineligible. Split or multiple-bill orders
+are excluded to prevent issuing multiple claims for the same order. After a refund, accrued
+receipt cashback reverses proportionally in the existing ledger, reaching the original award
+on a full refund.
+
+**Offline and maintenance.** POS sales and receipts do not depend on LINE or the tunnel. QR
+generation performs no remote call. While the listener cannot reach LINE or the POS is in
+Offline mode or maintenance, the member API returns a temporary-unavailable response, never
+a success or a guaranteed queued claim. A customer can retry while the receipt remains valid.
+
 ## Google Drive backup
 
 Backs up the local database to a folder in the merchant's own Google Drive, and restores from it.

@@ -10,6 +10,8 @@ import {
 import { getOrderWithItems } from './bills';
 import { loadProductRelationsBatch } from './products';
 import { randomUUID } from 'node:crypto';
+import { getOrIssueReceiptClaimUrl } from '../services/membership';
+import { receiptClaimPng, receiptClaimRasterBlock } from '../printers/receipt-claim';
 import {
   printViaNetwork,
   printViaUSB,
@@ -1118,6 +1120,38 @@ router.post(
   }),
 );
 
+function localReceiptClaimUrl(billId: number): string | null {
+  if (!Number.isSafeInteger(billId) || billId < 1 || isDemoMode()) return null;
+  try {
+    return getOrIssueReceiptClaimUrl(billId);
+  } catch {
+    return null;
+  }
+}
+
+router.get(
+  '/receipt-claim-qr/:billId',
+  requirePermission('printing.execute'),
+  asyncHandler(async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    const authUser = (req as Request & { user?: { role?: string } }).user;
+    if (authUser?.role === 'server' && !isServerBillPrintingEnabled()) {
+      return res.status(403).json({ error: 'Bill printing is disabled for the server role' });
+    }
+    const rawBillId = req.params.billId;
+    const url =
+      typeof rawBillId === 'string' && /^[1-9]\d*$/.test(rawBillId)
+        ? localReceiptClaimUrl(Number(rawBillId))
+        : null;
+    if (!url) return res.json({ image: null, raster: null });
+    const dots = Number(req.query.dots);
+    if (req.query.format === 'raster') {
+      return res.json({ raster: receiptClaimRasterBlock(url, dots)?.toString('base64') ?? null });
+    }
+    return res.json({ image: await receiptClaimPng(url) });
+  }),
+);
+
 // POST /api/printers/print-bill — print bill via backend (desktop app).
 // `sales` gets the server role past this gate; the setting check below decides if it's actually allowed.
 router.post(
@@ -1324,6 +1358,7 @@ router.post(
         receipt_logo_raster: settings.receipt_logo_raster || '',
         footer_note: settings.bill_footer_message || '',
       };
+      bill = { ...bill, receiptClaimUrl: localReceiptClaimUrl(Number(bill.id)) };
       const billTemplate = settings.bill_template;
       // Resolves primary and optional secondary receipt languages from tenant policy.
       const receiptLanguages = resolveTenantReceiptLanguages(db);

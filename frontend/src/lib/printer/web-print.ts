@@ -3,6 +3,7 @@
 import type { Bill, Tenant } from '@/lib/types';
 import { receiptChargeLines } from '@/lib/charges';
 import toast from 'react-hot-toast';
+import api from '@/lib/api';
 import type { PrintWarning } from './warnings';
 import {
   getCountryByCode,
@@ -108,6 +109,8 @@ export interface WebPrintOptions {
   language?: Language;
   /** Resolved receipt languages supplied by the caller's print policy. */
   languages?: ResolvedPrintLanguages;
+  receiptClaimImage?: string | null;
+  receiptClaimAllowed?: () => boolean;
 }
 
 /** Resolve tax-id label printed on receipt (special case for Iranian Economic Code). */
@@ -123,6 +126,27 @@ export async function ensureReceiptMessagesLoaded(lang: Language): Promise<Langu
     return [];
   } catch {
     return [lang];
+  }
+}
+
+function validReceiptClaimImage(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 18000 &&
+    /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
+  );
+}
+
+async function loadReceiptClaimImage(bill: Bill): Promise<string | null> {
+  if (bill.payment_status !== 'paid' || !Number.isSafeInteger(bill.id) || bill.id < 1) return null;
+  try {
+    const { data } = await api.get<{ image: unknown }>(`/printers/receipt-claim-qr/${bill.id}`, {
+      timeout: 900,
+      skipAuthRedirect: true,
+    });
+    return validReceiptClaimImage(data.image) ? data.image : null;
+  } catch {
+    return null;
   }
 }
 
@@ -157,7 +181,15 @@ export async function printWebBill(
       message: `Receipt language "${language}" could not be loaded, so English labels were used. Check the locale bundle and retry.`,
       kind: 'locale' as const,
     }));
-    html = generateBillHtml(bill, tenant, { ...opts, languages });
+    const receiptClaimImage =
+      opts.receiptClaimImage === undefined && opts.receiptClaimAllowed?.() !== false
+        ? await loadReceiptClaimImage(bill)
+        : opts.receiptClaimImage;
+    html = generateBillHtml(bill, tenant, {
+      ...opts,
+      languages,
+      receiptClaimImage: opts.receiptClaimAllowed?.() === false ? null : receiptClaimImage,
+    });
   } catch (error) {
     if (printWindow && !printWindow.closed) printWindow.close();
     throw error;
@@ -531,6 +563,17 @@ export function generateBillHtml(
           .join('')}
       </tbody>
     </table>
+    `
+        : ''
+    }
+
+    ${
+      bill.payment_status === 'paid' && validReceiptClaimImage(opts.receiptClaimImage)
+        ? `
+      <div class="receipt-claim" style="text-align:center;break-inside:avoid;padding:4mm 0 1mm;">
+        <p style="margin:0 0 1mm;">${lang === 'th' ? 'สแกน QR เพื่อรับแต้ม' : 'Scan QR to earn points'}</p>
+        <img alt="" width="120" height="120" style="width:30mm;height:30mm;" src="${opts.receiptClaimImage}">
+      </div>
     `
         : ''
     }

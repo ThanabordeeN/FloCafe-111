@@ -1,3 +1,4 @@
+import { startMembershipListener, stopMembershipListener } from './services/membership-listener';
 import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { WebSocketServer } from 'ws';
@@ -397,6 +398,7 @@ export function startServer(): Promise<void> {
         const address = listeningServer.address();
         const boundPort = address && typeof address !== 'string' ? address.port : attemptedPort;
         setServerPort(boundPort);
+        startMembershipListener();
         console.log(`[Server] HTTP server running on http://localhost:${boundPort}`);
 
         if (listeningServer) {
@@ -509,7 +511,10 @@ export function stopServer(): Promise<void> {
   server = null;
   wss = null;
 
-  stopPromise = closeServerResources(serverToClose, wssToClose, 'Main server').then(() => {
+  stopPromise = Promise.all([
+    stopMembershipListener(),
+    closeServerResources(serverToClose, wssToClose, 'Main server'),
+  ]).then(() => {
     console.log('[Server] HTTP/WebSocket server stopped');
   });
   return stopPromise;

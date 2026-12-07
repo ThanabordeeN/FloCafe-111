@@ -1,3 +1,4 @@
+import { membershipStaffRoutes } from './membership-staff';
 import { Express, Request } from 'express';
 import { randomUUID } from 'crypto';
 import { authRoutes } from './auth';
@@ -75,6 +76,7 @@ const inlineCustomerLookupRateLimit = expressRateLimit({
 });
 
 export function registerRoutes(app: Express): void {
+  app.use('/api/membership', membershipStaffRoutes);
   app.use((req: Request, res, next) => {
     res.once('finish', () => {
       const request = req as Request & { diagnosticsCaptured?: boolean };

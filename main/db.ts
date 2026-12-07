@@ -1,3 +1,4 @@
+import { createMembershipSchema } from './services/membership-schema';
 import Database from 'better-sqlite3';
 import type { Request, Response, NextFunction } from 'express';
 import * as path from 'path';
@@ -10736,6 +10737,11 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
           AND amount_minor NOT GLOB '*[^0-9]*'
       `);
     },
+  },
+  {
+    version: 141,
+    name: 'add_local_line_membership',
+    up: () => createMembershipSchema(db),
   },
 ];
 

@@ -4,6 +4,9 @@
  * LTR isolation islands, translations, and non-Persian regressions (EN, ES, FR, PT).
  */
 
+import check from 'node:assert/strict';
+import { receiptClaimPng, receiptClaimRasterBlock } from '../main/printers/receipt-claim';
+import { insertReceiptClaimBeforeCut, validReceiptClaimUrl } from '../shared/print/receipt-claim';
 import fs from 'node:fs';
 import * as os from 'node:os';
 import path from 'node:path';
@@ -84,6 +87,50 @@ function assert(label: string, cond: boolean, detail?: string) {
 }
 
 async function run() {
+  {
+    const token = 'b'.repeat(43);
+    const url = `https://member.example.test/#claim=${token}`;
+    check.equal(validReceiptClaimUrl(url), true);
+    check.equal(validReceiptClaimUrl(url + '&name=Customer'), false);
+    check.equal(validReceiptClaimUrl(url + '&claim=second-token-value'), false);
+    check.equal(validReceiptClaimUrl(url.replace('https', 'http')), false);
+    check.equal(validReceiptClaimUrl(url + '#customer'), false);
+    check.equal(validReceiptClaimUrl(url.replace('#claim=', '?claim=')), false);
+    const cutter = Buffer.from([0x1b, 0x64, 0x05, 0x1d, 0x56, 0x42, 0x00]);
+    const webUsbCutter = Buffer.from([0x1d, 0x56, 0x00, 0x0a, 0x0d]);
+    const visible = Buffer.from('Receipt total: THB 120.00\n');
+    for (const dots of [384, 576]) {
+      const block = receiptClaimRasterBlock(url, dots);
+      check.ok(block);
+      check.deepEqual(receiptClaimRasterBlock(url, dots), block, 'same URL prints the same QR');
+      check.ok(block.includes(Buffer.from('Scan to earn points')));
+      check.ok(block.includes(Buffer.from([0x1d, 0x76, 0x30, 0x00, dots / 8, 0])));
+      check.equal(block.includes(Buffer.from(url)), false);
+      for (const tail of [cutter, webUsbCutter]) {
+        const print = Buffer.from(
+          insertReceiptClaimBeforeCut(Buffer.concat([visible, tail]), block),
+        );
+        check.deepEqual(print.subarray(0, visible.length), visible);
+        check.deepEqual(print.subarray(visible.length, visible.length + block.length), block);
+        check.deepEqual(print.subarray(-tail.length), tail);
+      }
+    }
+    check.equal(receiptClaimRasterBlock(url, 0), null);
+    check.equal(receiptClaimRasterBlock('https://member.example.test/', 384), null);
+    check.strictEqual(insertReceiptClaimBeforeCut(visible, Buffer.from('optional QR')), visible);
+    check.strictEqual(
+      insertReceiptClaimBeforeCut(Buffer.alloc(0), Buffer.from('optional QR')).length,
+      0,
+    );
+    const image = await receiptClaimPng(url);
+    check.ok(image?.startsWith('data:image/png;base64,iVBORw0KGgo'));
+    check.equal(await receiptClaimPng('javascript:alert(1)'), null);
+    assert(
+      'Claim QR fits 58/80mm and preserves native/WebUSB cuts and original receipt data',
+      true,
+    );
+  }
+
   console.log('==================================================');
   console.log('Browser/HTML Receipt Tests for Persian / Iran (Batch H)');
   console.log('==================================================\n');
@@ -472,6 +519,37 @@ async function run() {
     };
 
     // English
+    const receiptClaimImage = 'data:image/png;base64,iVBORw0KGgo=';
+    const claimHtml = generateBillHtml({ ...sampleEnBill, payment_status: 'paid' }, usTenant, {
+      language: 'en',
+      receiptClaimImage,
+      isReprint: true,
+    });
+    assert(
+      'Paid receipt puts a labeled PNG claim on its own line',
+      claimHtml.includes('Scan QR to earn points') && claimHtml.includes(receiptClaimImage),
+    );
+    const unpaidClaimHtml = generateBillHtml(
+      { ...sampleEnBill, payment_status: 'unpaid' },
+      usTenant,
+      {
+        language: 'en',
+        receiptClaimImage,
+      },
+    );
+    assert('No claim QR on unpaid bills', !unpaidClaimHtml.includes('class="receipt-claim"'));
+    const untrustedImageHtml = generateBillHtml(
+      { ...sampleEnBill, payment_status: 'paid' },
+      usTenant,
+      {
+        language: 'en',
+        receiptClaimImage: 'javascript:alert(1)',
+      },
+    );
+    assert(
+      'No unsafe or non-PNG URL in a claim image',
+      !untrustedImageHtml.includes('javascript:alert(1)'),
+    );
     const enHtml = generateBillHtml(sampleEnBill, usTenant, { language: 'en', isReprint: true });
     assert('EN receipt has lang="en" and dir="ltr"', enHtml.includes('<html lang="en" dir="ltr">'));
     assert(
