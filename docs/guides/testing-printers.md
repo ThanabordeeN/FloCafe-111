@@ -137,6 +137,52 @@ on a reprint. `isKotItemPending()` in `shared/print/document.ts` filters out `se
 - The ticket shows no monetary totals and no tax breakdown.
 - The second ticket contains only items still in a pre-ready state.
 
+## Test 5: Android tablet with a LAN receipt printer
+
+Use the tablet browser to open the POS served by the store host. The host sends ESC/POS data to
+the configured network printer; the Android browser does not talk directly to the printer.
+Tablet, host, and printer must be on a network that permits those connections. Avoid guest Wi-Fi
+with client isolation. This procedure does not cover USB, Bluetooth, or the Android system
+print option.
+
+### Automated check
+
+Run against a fresh, isolated test database. The check uses a touch-size Chromium viewport
+and a local TCP receipt receiver with ASCII receipt text. It does not exercise Electron raster
+rendering, Thai glyphs, or a physical printer.
+
+```sh
+npm run build
+npm run build:frontend
+cd frontend
+npx playwright install chromium
+npx playwright test --config=playwright.lan-tablet.config.ts --project=chromium
+```
+
+### Hardware acceptance
+
+1. Record the tablet model, Android and Chrome versions, host build, printer make/model,
+   port, loaded paper width, and receipt language. Use a test database or a designated test
+   store. Confirm that the POS host and the tablet can reach the printer and host respectively.
+2. In **Settings → Printers**, select the network printer and the matching 58 mm or 80 mm paper
+   profile. Use ESC/POS in the tablet's print settings. Remove any paired USB printer so it
+   cannot take precedence over the host printer.
+3. On the tablet, enter a small test sale in portrait and landscape. Settle the bill manually,
+   print a receipt, and print the same bill again from paid order history. Confirm no duplicate
+   settlement. If both paper widths are used in production, repeat with each printer and paper
+   profile. Check the paper output for wrapping, Thai text, total, receipt ID, and cut position.
+4. Disconnect the router's WAN uplink while keeping Wi-Fi/LAN, the POS host and the printer
+   running. Reload the tablet POS, settle another test bill, and print it twice. A failed LINE
+   or other online integration must not stop cash checkout or receipt printing.
+5. Disconnect the printer rather than the tablet. Confirm that a print error does not settle
+   again or remove the paid bill. Reconnect the printer and retry for the same receipt ID.
+
+Pass requires a correctly printed and repeatable receipt for each tested width, no lost or
+duplicate sale, touch controls that remain accessible, and local checkout and printing while
+WAN is disconnected. Record actual hardware results separately from browser emulation. Use
+synthetic transactions only; do not include real receipts, credentials, or customer data in
+the evidence.
+
 ## The raster diagnostic probe
 
 `buildRasterDiagnosticBands()` in `shared/print/raster.ts` builds a banded bit pattern for checking

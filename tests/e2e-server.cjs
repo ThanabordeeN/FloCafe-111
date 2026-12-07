@@ -80,13 +80,14 @@ const {
 const { startStandaloneServers } = require('../dist/main/standalone-startup');
 const flatRatePackData = require('./fixtures/synthetic-flat-rate-pack.json');
 const officialIndiaPackData = require('./fixtures/legacy-tax-packs/official-india.json');
-// Country/currency stay TH/THB (this fixture's configured business country)
-// so getActiveCountryPack('TH') actually resolves this pack.
+// Test the TCP transport with ASCII amounts when Electron rasterization is unavailable.
+const fixtureCurrency = process.env.E2E_LAN_PRINT_ASCII === '1' ? 'USD' : 'THB';
+// This fixture always uses the Thai synthetic tax pack, even in the ASCII print probe.
 const testTaxPack = {
   ...flatRatePackData,
   id: 'test-th-pack',
   country: 'TH',
-  currency: 'THB',
+  currency: fixtureCurrency,
   publisher: 'FreeOpenSourcePOS',
 };
 
@@ -231,7 +232,7 @@ function seedPosFixture() {
   const createdAt = now();
   for (const [key, value] of [
     ['country', 'TH'],
-    ['currency', 'THB'],
+    ['currency', fixtureCurrency],
     ['timezone', 'Asia/Bangkok'],
     ['billing_type', 'prepaid'],
     ['business_type', 'restaurant'],
