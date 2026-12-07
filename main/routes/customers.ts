@@ -2,8 +2,13 @@ import { Router, Request, Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
 import { isAllowedPrivateIp } from '../middleware/security';
 import { randomUUID } from 'crypto';
-import { getDatabase, now, getSettingValue, withTxn } from '../db';
-import { requirePermission } from '../services/authorization';
+import { getDatabase, now, getSettingValue, tenantBusinessDayStartTime, withTxn } from '../db';
+import { requirePermission, resolveEffectivePermissions } from '../services/authorization';
+import { getCurrencyMinorUnitFactor, resolveRegionalSnapshot } from '../countries';
+import {
+  getCustomerPurchaseInsights,
+  purchaseInsightsWindow,
+} from '../services/customer-purchase-insights';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { parsePhoneE164, stripPhoneDigits } from '../lib/phone';
@@ -440,6 +445,49 @@ router.get(
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.get(
+  '/purchase-insights',
+  customerReadRateLimit,
+  requirePermission('customers.view'),
+  (req: Request, res: Response) => {
+    const userId = (req as Request & { user?: { userId?: string } }).user?.userId;
+    const access = userId ? resolveEffectivePermissions(userId) : null;
+    if (
+      !access ||
+      (access.role !== 'owner' && access.role !== 'manager') ||
+      !access.permissionIds.has('reports.view')
+    )
+      return res.status(403).json({ error: 'Insufficient permissions' });
+
+    try {
+      const { timezone, currency } = resolveRegionalSnapshot({
+        country: getSettingValue('country') ?? undefined,
+        currency: getSettingValue('currency') ?? undefined,
+        timezone: getSettingValue('timezone') ?? undefined,
+      });
+      const range = purchaseInsightsWindow(
+        req.query.from,
+        req.query.to,
+        timezone,
+        tenantBusinessDayStartTime(),
+      );
+      if (!range) {
+        return res
+          .status(400)
+          .json({ error: 'Use an inclusive YYYY-MM-DD date range of up to 365 days' });
+      }
+      return res
+        .set('Cache-Control', 'no-store')
+        .json(
+          getCustomerPurchaseInsights(getDatabase(), range, getCurrencyMinorUnitFactor(currency)),
+        );
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      return res.status(500).json({ error: 'Internal server error' });
     }
   },
 );

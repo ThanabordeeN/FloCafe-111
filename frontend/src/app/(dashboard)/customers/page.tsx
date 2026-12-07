@@ -32,6 +32,7 @@ import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalD
 import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/BulkRemovalDialog';
 import { ImportBatchesButton } from '@/components/removal/ImportBatchesButton';
 import { tenantCan } from '@/lib/permissions';
+import { CustomerPurchaseInsights } from '@/components/customers/CustomerPurchaseInsights';
 
 function SortIcon({
   field,
@@ -83,6 +84,10 @@ export default function CustomersPage() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulkSelection, setBulkSelection] = useState<BulkSelection | null>(null);
   const tRemoval = useTranslations('removal');
+  const canSeePurchaseInsights =
+    (currentTenant?.role === 'owner' || currentTenant?.role === 'manager') &&
+    tenantCan(currentTenant, 'reports.view') &&
+    tenantCan(currentTenant, 'customers.view');
   const canRemoveCustomers = tenantCan(currentTenant, 'customers.cleanup');
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
 
@@ -277,6 +282,10 @@ export default function CustomersPage() {
           </Button>
         </div>
       </div>
+
+      {canSeePurchaseInsights && (
+        <CustomerPurchaseInsights key={currentTenant?.id} refreshKey={refreshKey} />
+      )}
 
       <div className="relative mb-4 w-full shrink-0 sm:max-w-xs">
         <Search

@@ -605,6 +605,15 @@ Router: `main/routes/customers.ts`. Full path: `/api/customers`.
 | `POST`   | `/`                    | `ROLE_ACCESS.sales` + customer write limiter               | body: `phone`, `name`, `email`, `address`, `notes`, `country_code`             | -                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `PUT`    | `/:id`                 | `ROLE_ACCESS.ownerManagerCashier` + customer write limiter | path: `id`; body: `phone`, `name`, `email`, `address`, `notes`, `country_code` | `409` for an anonymized customer. |
 
+
+`GET /api/customers/purchase-insights` allows owners and managers with both
+`customers.view` and `reports.view`. It returns the number of purchasing and repeat customers,
+distinct paid orders, and the latest qualifying purchase timestamp. Send both `from` and `to`
+as inclusive business dates in `YYYY-MM-DD` (up to 365 days), or omit both for the last 30
+business dates including today. A customer repeats when they have at least two qualifying orders
+in that period. Split bills count once per customer and order. Canceled, unpaid and fully
+refunded purchases are excluded. The response does not contain customer identifiers.
+
 ### Staff and users
 
 Router: `main/routes/staff.ts`. Full path: `/api/staff`, also mounted at `/api/users`.
