@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, Hash, CreditCard, Lock, Upload, Trash2 } from 'lucide-react';
 import { useTranslations, useLocale } from 'use-intl';
 import { getThermalPreviewDataUrl, processReceiptLogoFile } from '@/lib/printer/logo-processor';
+import { process111SampleMark } from '@/lib/printer/brand-111';
 import { Ltr } from '@/components/layout/Ltr';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
@@ -35,6 +36,23 @@ import { LANGUAGES, TENANT_STATUS_LABEL_KEYS, type Language } from '@/lib/i18n';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import { isInstagramUsernameInput } from '@shared/instagram';
+
+const BRAND_111_COPY = {
+  th: {
+    title: 'ชุดตั้งค่าร้าน 111',
+    hint: 'เครื่องหมายสามขีดเป็นภาพตัวอย่าง ไม่ใช่โลโก้จริง ปุ่มนี้เปลี่ยนเฉพาะร่าง โปรดตรวจก่อนบันทึก และจะไม่ทับโลโก้เดิม',
+    useName: 'ใช้ชื่อร้าน 111',
+    sampleLogo: 'ใส่เครื่องหมายตัวอย่างบนใบเสร็จ',
+    sampleFailed: 'เตรียมเครื่องหมายตัวอย่าง 111 ไม่สำเร็จ',
+  },
+  en: {
+    title: '111 brand preset',
+    hint: 'The three-stroke mark is a sample, not the final logo. These buttons only edit the draft. Review before saving. The sample never replaces an existing logo.',
+    useName: 'Use 111 as store name',
+    sampleLogo: 'Load sample receipt mark',
+    sampleFailed: 'Could not prepare the 111 sample mark',
+  },
+} as const;
 
 const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).filter(
   (lang) => LANGUAGES[lang].selectable,
@@ -158,10 +176,43 @@ export function GeneralSettingsTab({
   const t = useTranslations('settings');
   const tCommon = useTranslations('common');
   const locale = useLocale();
+  const brand111 = BRAND_111_COPY[locale.toLowerCase().startsWith('th') ? 'th' : 'en'];
   const { currentTenant } = useAuthStore();
   const language = usePosSettingsStore((state) => state.language);
   const setLanguage = usePosSettingsStore((state) => state.setLanguage);
   const languageRequestId = useRef(0);
+  const [loading111Mark, setLoading111Mark] = useState(false);
+  const storeId = currentTenant?.id;
+  const logoRequest = useRef(0);
+
+  useEffect(
+    () => () => {
+      logoRequest.current += 1;
+    },
+    [storeId, isAdmin],
+  );
+
+  const stage111Mark = async () => {
+    if (!isAdmin || form.receiptLogo || form.receiptLogoRaster || loading111Mark) return;
+    const request = ++logoRequest.current;
+    setLoading111Mark(true);
+    try {
+      const { originalDataUrl, rasterJson } = await process111SampleMark();
+      if (request !== logoRequest.current) return;
+      markHydrationTouched('receiptLogo');
+      markHydrationTouched('receiptLogoRaster');
+      setForm((previous) =>
+        previous.receiptLogo || previous.receiptLogoRaster
+          ? previous
+          : { ...previous, receiptLogo: originalDataUrl, receiptLogoRaster: rasterJson },
+      );
+      onLogoUploaded?.();
+    } catch {
+      if (request === logoRequest.current) toast.error(brand111.sampleFailed);
+    } finally {
+      setLoading111Mark(false);
+    }
+  };
 
   useEffect(
     () => () => {
@@ -606,6 +657,33 @@ export function GeneralSettingsTab({
               {t('storeLogo')}
             </label>
             <p className="text-xs text-muted-foreground mb-3">{t('storeLogoHint')}</p>
+            {isAdmin && (
+              <div className="mb-4 space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+                <h3 className="text-sm font-semibold text-foreground">{brand111.title}</h3>
+                <p className="text-xs text-muted-foreground">{brand111.hint}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={form.businessName === '111'}
+                    className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:border-brand disabled:opacity-50"
+                    onClick={() => {
+                      markHydrationTouched('businessName');
+                      setForm((previous) => ({ ...previous, businessName: '111' }));
+                    }}
+                  >
+                    {brand111.useName}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading111Mark || Boolean(form.receiptLogo || form.receiptLogoRaster)}
+                    className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:border-brand disabled:opacity-50"
+                    onClick={() => void stage111Mark()}
+                  >
+                    {brand111.sampleLogo}
+                  </button>
+                </div>
+              </div>
+            )}
             {isAdmin ? (
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                 {form.receiptLogo ? (
@@ -649,6 +727,7 @@ export function GeneralSettingsTab({
                       <input
                         type="file"
                         accept="image/*,.bmp,.svg,.webp,.png,.jpg,.jpeg,.gif,.avif"
+                        disabled={loading111Mark}
                         className="hidden"
                         onChange={async (e) => {
                           const file = e.target.files?.[0];

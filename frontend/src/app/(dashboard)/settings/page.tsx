@@ -4211,6 +4211,7 @@ export default function SettingsPage() {
         ...(enableLogoOnSave ? { bill_show_logo: true } : {}),
       });
       updateCurrentTenant({
+        business_name: putRes.data?.business_name ?? form.businessName,
         currency: form.currency,
         timezone: form.timezone,
         business_day_start_time: form.businessDayStartTime,
