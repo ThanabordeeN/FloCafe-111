@@ -13,6 +13,10 @@ import {
 import { SimulatorPaymentProvider } from '../main/services/online-payments/simulator';
 import { sanitizeLogTail } from '../main/lib/log-sanitizer';
 import { crc16Ccitt, pixPayload, promptPayPayload, upiPayload } from '../shared/payment-qr';
+import {
+  counterPromptPayPayload,
+  normalizeCounterPromptPayConfig,
+} from '../shared/counter-promptpay';
 import { runProviderConformance } from '../main/services/online-payments/conformance';
 
 async function main() {
@@ -130,6 +134,21 @@ async function main() {
     assert.equal(crc16Ccitt(promptPay.payload.slice(0, -4)), promptPay.payload.slice(-4));
   }
   assert.equal(promptPayPayload({ target: '123' }).ok, false);
+  const counter = normalizeCounterPromptPayConfig({ methodId: 8, phone: '+66 81 234 5678' });
+  assert.deepEqual(counter, { methodId: 8, phone: '0812345678' });
+  assert.equal(normalizeCounterPromptPayConfig({ methodId: 8, phone: '1234567890123' }), null);
+  assert.equal(normalizeCounterPromptPayConfig({ methodId: '8', phone: '0812345678' }), null);
+  assert.ok(counter);
+  assert.equal(
+    counterPromptPayPayload(counter, 'THB', 8, 1025),
+    promptPay.ok ? promptPay.payload : null,
+  );
+  assert.ok(counterPromptPayPayload(counter, 'THB', 8, 1)?.includes('54040.01'));
+  assert.equal(counterPromptPayPayload(counter, 'THB', 9, 1025), null);
+  assert.equal(counterPromptPayPayload(counter, 'USD', 8, 1025), null);
+  for (const invalid of [0, -1, 1.5, Infinity, 1_000_000_000_000]) {
+    assert.equal(counterPromptPayPayload(counter, 'THB', 8, invalid), null);
+  }
   const logged = [
     'sk_live_51HabcdefGHIJ',
     'sk_sbox_abcdef123456',

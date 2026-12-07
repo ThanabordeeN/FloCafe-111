@@ -5,6 +5,7 @@ import { CreditCard, Plus, Save, Trash2, Merge } from 'lucide-react';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
+import { CounterPromptPaySettings } from '@/components/settings/CounterPromptPaySettings';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { useTranslations } from 'use-intl';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -171,6 +172,7 @@ export function PaymentMethodsSettings({
             </div>
           ))}
         </div>
+        {canManagePaymentMethods && <CounterPromptPaySettings methods={methods} />}
         <div className="mt-5 space-y-3">
           {methods.map((method) => (
             <div key={method.id} className="rounded-lg border border-border p-3 space-y-2">

@@ -1,10 +1,97 @@
 import { Router, Request, Response } from 'express';
-import { getDatabase, now, withTxn } from '../db';
+import { getDatabase, getSettingValue, now, upsertSettings, withTxn } from '../db';
 import { requirePermission, hasPermission } from '../services/authorization';
 import { sendEvent } from '../services/telemetry';
 import { recordAudit } from '../services/audit-log';
 
+import QRCode from 'qrcode';
+import {
+  COUNTER_PROMPTPAY_SETTING,
+  counterPromptPayPayload,
+  normalizeCounterPromptPayConfig,
+} from '../../shared/counter-promptpay';
+
 const router = Router();
+
+function counterPromptPayConfig() {
+  try {
+    return normalizeCounterPromptPayConfig(
+      JSON.parse(getSettingValue(COUNTER_PROMPTPAY_SETTING) || 'null'),
+    );
+  } catch {
+    return null;
+  }
+}
+
+function activeMethod(methodId: number): boolean {
+  return Boolean(
+    getDatabase()
+      .prepare('SELECT id FROM payment_methods WHERE id = ? AND is_active = 1')
+      .get(methodId),
+  );
+}
+
+router.get('/counter-promptpay', requirePermission('payment-methods.view'), (req, res) => {
+  const saved = counterPromptPayConfig();
+  const thb = getSettingValue('currency') === 'THB';
+  const canManage = hasPermission((req as any).user.userId, 'payment-methods.manage');
+  const methodId = thb && saved && activeMethod(saved.methodId) ? saved.methodId : null;
+  res.set('Cache-Control', 'no-store').json({
+    methodId,
+    ...(canManage ? { available: thb, config: saved } : {}),
+  });
+});
+
+router.put('/counter-promptpay', requirePermission('payment-methods.manage'), (req, res) => {
+  const config =
+    req.body?.config === null ? null : normalizeCounterPromptPayConfig(req.body?.config);
+  if (
+    req.body?.config !== null &&
+    (!config || getSettingValue('currency') !== 'THB' || !activeMethod(config.methodId))
+  ) {
+    return res
+      .status(400)
+      .json({
+        error: 'A THB store, an active payment method and a valid Thai mobile number are required',
+      });
+  }
+  withTxn(() => {
+    upsertSettings({ [COUNTER_PROMPTPAY_SETTING]: JSON.stringify(config) });
+    recordAudit({
+      action: 'settings.updated',
+      entityId: COUNTER_PROMPTPAY_SETTING,
+      details: { methodId: config?.methodId ?? null },
+    });
+  });
+  return res.set('Cache-Control', 'no-store').json({ config });
+});
+
+router.get('/counter-promptpay/qr', requirePermission('payments.take'), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const config = counterPromptPayConfig();
+  if (!config || !activeMethod(config.methodId))
+    return res.status(404).json({ error: 'PromptPay is not configured' });
+  const method = req.query.methodId;
+  const amount = req.query.satang;
+  const payload =
+    typeof method === 'string' &&
+    /^[1-9]\d*$/.test(method) &&
+    typeof amount === 'string' &&
+    /^[1-9]\d{0,11}$/.test(amount)
+      ? counterPromptPayPayload(config, getSettingValue('currency'), Number(method), Number(amount))
+      : null;
+  if (!payload) return res.status(400).json({ error: 'Invalid PromptPay tender or amount' });
+  try {
+    const image = await QRCode.toDataURL(payload, {
+      width: 240,
+      margin: 4,
+      errorCorrectionLevel: 'M',
+    });
+    return res.json({ image });
+  } catch {
+    return res.status(500).json({ error: 'Unable to generate the QR' });
+  }
+});
 
 function normalizeName(value: unknown): string {
   if (typeof value !== 'string')

@@ -35,6 +35,7 @@ import { useCartStore } from '@/store/cart';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useTranslations, useLocale, type AppConfig } from 'use-intl';
 import { PAYMENT_METHODS, type CustomPaymentMethod } from '@/lib/payment-methods';
+import { CounterPromptPay } from '@/components/pos/CounterPromptPay';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { useCurrencyUnitAdapter } from '@/hooks/useCurrencyUnitAdapter';
@@ -3346,6 +3347,23 @@ export default function PaymentModal({
                   </div>
                 );
               })}
+
+              <CounterPromptPay
+                currency={currencyCode}
+                tenders={payments.map((row) => ({
+                  methodId: row.payment_method_id,
+                  satang: Math.max(0, toMinorUnits(toStoredUnit(parseFloat(row.amount) || 0))),
+                }))}
+                dueSatang={remainingMinor - toMinorUnits(walletAmt)}
+                disabled={
+                  controlsDisabled ||
+                  applyingDiscount ||
+                  Boolean(updatingChargeId) ||
+                  chargeStateUncertain ||
+                  amountTarget?.kind === 'discount'
+                }
+                formatAmount={currencyFmt}
+              />
 
               {/* Constant-height Terminal Reference Slot prevents vertical shift across Cash <-> Card */}
               <div className="flex h-11 shrink-0 items-center">

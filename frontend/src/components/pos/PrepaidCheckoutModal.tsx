@@ -13,6 +13,7 @@ import { useTranslations, useLocale, type AppConfig } from 'use-intl';
 import type { Bill } from '@/lib/types';
 import toast from 'react-hot-toast';
 import { PAYMENT_METHODS, type CustomPaymentMethod } from '@/lib/payment-methods';
+import { CounterPromptPay } from '@/components/pos/CounterPromptPay';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { useCurrencyUnitAdapter } from '@/hooks/useCurrencyUnitAdapter';
@@ -1952,6 +1953,23 @@ export default function PrepaidCheckoutModal({
                   </div>
                 );
               })}
+
+              <CounterPromptPay
+                currency={currencyCode}
+                tenders={payments.map((row) => ({
+                  methodId: row.payment_method_id,
+                  satang: Math.max(0, toMinorUnits(toStoredUnit(parseFloat(row.amount) || 0))),
+                }))}
+                dueSatang={remainingMinor - toMinorUnits(walletAmt)}
+                disabled={
+                  locked ||
+                  !preview ||
+                  taxLoading ||
+                  hasInvalidFixedDiscount ||
+                  Boolean(failure?.terminal)
+                }
+                formatAmount={currencyFmt}
+              />
 
               {/* Constant-height Terminal Reference Slot prevents shifts on Cash <-> Card switch */}
               <div className="flex h-11 shrink-0 items-center">
