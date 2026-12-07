@@ -605,7 +605,6 @@ Router: `main/routes/customers.ts`. Full path: `/api/customers`.
 | `POST`   | `/`                    | `ROLE_ACCESS.sales` + customer write limiter               | body: `phone`, `name`, `email`, `address`, `notes`, `country_code`             | -                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `PUT`    | `/:id`                 | `ROLE_ACCESS.ownerManagerCashier` + customer write limiter | path: `id`; body: `phone`, `name`, `email`, `address`, `notes`, `country_code` | `409` for an anonymized customer. |
 
-
 `GET /api/customers/purchase-insights` allows owners and managers with both
 `customers.view` and `reports.view`. It returns the number of purchasing and repeat customers,
 distinct paid orders, and the latest qualifying purchase timestamp. Send both `from` and `to`
