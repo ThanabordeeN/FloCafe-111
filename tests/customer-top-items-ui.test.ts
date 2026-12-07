@@ -16,6 +16,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  getCustomerPurchaseInsights,
+  purchaseInsightsWindow,
+} from '../main/services/customer-purchase-insights';
 
 const ROOT = path.join(__dirname, '..');
 const Module = require('module');
@@ -894,6 +899,75 @@ function testCollapsiblePosChoicesFitting() {
   );
 }
 
+function testPurchaseInsights() {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id TEXT, status TEXT);
+      CREATE TABLE bills (
+        id INTEGER PRIMARY KEY, order_id INTEGER, customer_id TEXT, payment_status TEXT,
+        paid_at TEXT, created_at TEXT, paid_amount REAL
+      );
+      CREATE TABLE refunds (bill_id INTEGER, amount_cents INTEGER);
+      INSERT INTO orders VALUES
+        (1,'member-a','completed'),(2,'member-a','completed'),(3,'member-b','completed'),
+        (4,'member-b','cancelled'),(5,'member-b','completed'),(6,'member-b','completed'),
+        (7,'member-b','completed'),(8,NULL,'completed'),(9,'member-b','completed'),
+        (10,'member-c','completed');
+      INSERT INTO bills VALUES
+        (1,1,NULL,'paid','2026-12-05 21:00:00','2026-12-05 20:59:00',10),
+        (2,1,'member-a','paid','2026-12-05 21:02:00','2026-12-05 20:59:00',20),
+        (3,2,'member-a','partially_refunded','2026-12-06 20:59:59','2026-12-06 19:00:00',40),
+        (4,3,'member-b','paid',NULL,'2026-12-06 03:00:00',60),
+        (5,4,'member-b','paid','2026-12-06 04:00:00','2026-12-06 03:59:59',60),
+        (6,5,'member-b','refunded','2026-12-06 05:00:00','2026-12-06 04:59:59',60),
+        (7,6,'member-b','paid','2026-12-06 21:00:00','2026-12-06 19:00:00',60),
+        (8,7,'member-b','unpaid',NULL,'2026-12-06 06:00:00',0),
+        (9,8,NULL,'paid','2026-12-06 07:00:00','2026-12-06 06:59:59',20),
+        (10,9,'member-b','partially_refunded','2026-12-06 08:00:00','2026-12-06 07:59:59',20),
+        (11,10,'member-c','paid','2026-12-05 20:59:59','2026-12-05 19:00:00',50);
+      INSERT INTO refunds VALUES (3,200), (6,6000), (10,2000);
+    `);
+    const range = purchaseInsightsWindow('2026-12-06', '2026-12-06', 'Asia/Bangkok', '04:00');
+    assert.ok(range);
+    assert.equal(range.startsAt, '2026-12-05 21:00:00');
+    assert.equal(range.endsAt, '2026-12-06 21:00:00');
+    assert.deepEqual(
+      getCustomerPurchaseInsights(
+        db as unknown as Parameters<typeof getCustomerPurchaseInsights>[0],
+        range,
+        100,
+      ),
+      {
+        from: '2026-12-06',
+        to: '2026-12-06',
+        purchasing_customers: 2,
+        repeat_customers: 1,
+        purchases: 3,
+        last_purchase_at: '2026-12-06 20:59:59',
+      },
+    );
+    assert.equal(purchaseInsightsWindow('2026-02-30', '2026-03-01', 'UTC', '00:00'), null);
+    assert.equal(purchaseInsightsWindow('2026-12-07', '2026-12-06', 'UTC', '00:00'), null);
+    assert.equal(purchaseInsightsWindow('2025-12-06', '2026-12-06', 'UTC', '00:00'), null);
+    assert.equal(purchaseInsightsWindow('2026-12-07', undefined, 'UTC', '00:00'), null);
+    const defaultRange = purchaseInsightsWindow(
+      undefined,
+      undefined,
+      'Asia/Bangkok',
+      '04:00',
+      new Date('2026-12-06T20:59:59Z'),
+    );
+    assert.equal(defaultRange?.from, '2026-11-07');
+    assert.equal(defaultRange?.to, '2026-12-06');
+    console.log(
+      '  ✓ purchases aggregate respects tenant date bounds, one sale per split order, and refunds',
+    );
+  } finally {
+    db.close();
+  }
+}
+
 async function main() {
   console.log('Customer top items (POS) tests');
   try {
@@ -905,6 +979,7 @@ async function main() {
     testConnectedComponent();
     await testCustomersPageModalAddressAndNotes();
     testCollapsiblePosChoicesFitting();
+    testPurchaseInsights();
   } finally {
     moduleApi._load = originalLoad;
     moduleApi._resolveFilename = originalResolveFilename;
